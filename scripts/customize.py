@@ -97,6 +97,34 @@ def patch_theme_dependencies(src):
             print("  已移除 luci-app-onu 对 omcproxy 的依赖")
 
 
+def patch_stale_rust_includes(src):
+    """将已迁移到 buildroot 的 rust-package.mk 旧路径改为新路径。
+
+    ImmortalWrt 已将 lang/rust 从 packages feed 移入源码根目录的
+    include/rust-package.mk，但 onu_config 的部分 Rust 包仍引用旧路径，
+    导致 make world 报 “No such file or directory”。
+    """
+    include_mk = src / "include/rust-package.mk"
+    if not include_mk.is_file():
+        print("  警告: include/rust-package.mk 不存在，跳过 Rust include 修复")
+        return
+    old = "$(TOPDIR)/feeds/packages/lang/rust/rust-package.mk"
+    new = "$(INCLUDE_DIR)/rust-package.mk"
+    patched = []
+    for mf in sorted((src / "feeds").rglob("Makefile")):
+        try:
+            text = mf.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if old not in text:
+            continue
+        mf.write_text(text.replace(old, new), encoding="utf-8")
+        patched.append(mf.relative_to(src).as_posix())
+    print(f"  已修复 {len(patched)} 处 rust-package.mk 引用")
+    for p in patched:
+        print(f"    - {p}")
+
+
 def main():
     if len(sys.argv) != 3 or sys.argv[2] not in DEVICES:
         sys.exit("用法: python3 scripts/customize.py <源码根目录> <xr1710g|xg2010g>")
@@ -111,6 +139,9 @@ def main():
 
     print("===== [1] 移除其它主题依赖 =====")
     patch_theme_dependencies(src)
+
+    print("===== [1b] 修复上游 Rust 包过期 include 路径 =====")
+    patch_stale_rust_includes(src)
 
     print("===== [2] 覆盖 files/ 默认设置 =====")
     shutil.copytree(repo / "files", src / "files", dirs_exist_ok=True)
