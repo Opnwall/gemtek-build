@@ -86,6 +86,16 @@ def patch_theme_dependencies(src):
         luci_cfg.write_text(s, encoding="utf-8")
         print("  默认 mediaurlbase -> /luci-static/maofan")
 
+    # luci-app-onu 默认依赖 omcproxy（IGMP/MLD 组播代理），本固件移除 IPTV 转发，
+    # 按其 Makefile 注释从 LUCI_DEPENDS 中去掉该依赖
+    onu_mk = src / "feeds/onu_config/luci-app-onu/Makefile"
+    if onu_mk.is_file():
+        s = onu_mk.read_text(encoding="utf-8")
+        if "+omcproxy" in s:
+            s = s.replace("+omcproxy ", "").replace(" +omcproxy", "")
+            onu_mk.write_text(s, encoding="utf-8")
+            print("  已移除 luci-app-onu 对 omcproxy 的依赖")
+
 
 def main():
     if len(sys.argv) != 3 or sys.argv[2] not in DEVICES:
