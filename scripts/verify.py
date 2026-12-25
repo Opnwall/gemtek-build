@@ -109,6 +109,7 @@ def main():
     assert re.search(r"^easytier - 2\.7\.2", manifest, re.M), "EasyTier 版本不是 2.7.2"
     assert re.search(r"^luci-app-easytier - 2\.7\.2", manifest, re.M), "EasyTier LuCI 版本不是 2.7.2"
     assert re.search(r"^luci-theme-maofan - ", manifest, re.M), "猫饭主题未安装"
+    assert "luci-app-acme" in installed and "acme-acmesh-dnsapi" in installed, "ACME 插件未安装"
     themes = re.findall(r"^(luci-theme-[\w-]+) - ", manifest, re.M)
     assert themes == ["luci-theme-maofan"], f"存在其他主题: {themes}"
     installed = {re.match(r"^([\w-]+) - ", l).group(1)

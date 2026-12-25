@@ -224,6 +224,7 @@ jobs:
           - 源码：naoki66/ImmortalWrt-for-Gemtek-brightspeed（编译时现拉，仓库不含主仓源码）
           - 默认主题：猫饭最新 Release（v1.3.3 及以上自动拉取），仅保留猫饭，移除 bootstrap / naoki66 / argon 等其它主题
           - EasyTier：集成官方 v2.7.2 aarch64 二进制（easytier-core / easytier-cli / easytier-web）
+          - ACME 证书：luci-app-acme + acme-acmesh + acme-acmesh-dnsapi + 中文语言包
           - 已移除：终端(ttyd)、全能推送(pushbot/微信推送)、OpenClash/honk、系统>插件、IPTV转发、策略路由、watchcat、网络唤醒、定时唤醒、ZeroTier、指定网关
           - 状态/系统/服务/网络二级菜单按中文标题字数升序排列（详见各机型 menu-plan.json）
           - 默认管理地址 192.168.1.1，root 密码为空

@@ -36,6 +36,11 @@ REQUIRED = (
     "CONFIG_EASYTIER_INCLUDE_WEBCONSOLE=y",
     "CONFIG_PACKAGE_luci-compat=y",
     "CONFIG_PACKAGE_luci-i18n-base-zh-cn=y",
+    "CONFIG_PACKAGE_luci-app-acme=y",
+    "CONFIG_PACKAGE_acme-acmesh=y",
+    "CONFIG_PACKAGE_acme-common=y",
+    "CONFIG_PACKAGE_acme-acmesh-dnsapi=y",
+    "CONFIG_PACKAGE_luci-i18n-acme-zh-cn=y",
     "CONFIG_TARGET_DEFAULT_LAN_IP_FROM_PREINIT=y",
     'CONFIG_TARGET_PREINIT_IP="192.168.1.1"',
 )
