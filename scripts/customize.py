@@ -41,6 +41,8 @@ REQUIRED = (
     "CONFIG_PACKAGE_acme-common=y",
     "CONFIG_PACKAGE_acme-acmesh-dnsapi=y",
     "CONFIG_PACKAGE_luci-i18n-acme-zh-cn=y",
+    "CONFIG_RUST_TOOLCHAIN_PREBUILT=y",
+    "CONFIG_USE_RUST_TOOLCHAIN=y",
     "CONFIG_TARGET_DEFAULT_LAN_IP_FROM_PREINIT=y",
     'CONFIG_TARGET_PREINIT_IP="192.168.1.1"',
 )
@@ -116,11 +118,14 @@ def patch_stale_rust_includes(src):
             text = mf.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        if old not in text:
+        updated = text.replace(old, new)
+        # rust/host 来自已移除的 packages/lang/rust，现由 CONFIG_USE_RUST_TOOLCHAIN 提供
+        updated = updated.replace("PKG_BUILD_DEPENDS:=rust/host", "PKG_BUILD_DEPENDS:=")
+        if updated == text:
             continue
-        mf.write_text(text.replace(old, new), encoding="utf-8")
+        mf.write_text(updated, encoding="utf-8")
         patched.append(mf.relative_to(src).as_posix())
-    print(f"  已修复 {len(patched)} 处 rust-package.mk 引用")
+    print(f"  已修复 {len(patched)} 处 rust-package.mk / rust/host 引用")
     for p in patched:
         print(f"    - {p}")
 
@@ -157,7 +162,12 @@ def main():
     print("===== [4] 写入 .config 并执行 defconfig =====")
     seed = (repo / "configs" / f"{device}.config").read_text(encoding="utf-8")
     cfg = src / ".config"
-    cfg.write_text(seed + "\nCONFIG_DEVEL=y\nCONFIG_CCACHE=y\n", encoding="utf-8")
+    cfg.write_text(
+        seed
+        + "\nCONFIG_DEVEL=y\nCONFIG_CCACHE=y\n"
+        + "CONFIG_RUST_TOOLCHAINOPTS=y\nCONFIG_RUST_TOOLCHAIN_PREBUILT=y\n",
+        encoding="utf-8",
+    )
     subprocess.run(["make", "-C", str(src), "defconfig"], check=True)
 
     env = os.environ.copy()
