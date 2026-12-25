@@ -1,0 +1,4 @@
+*.log
+release/
+verify-*/
+.DS_Store

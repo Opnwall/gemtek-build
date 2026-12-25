@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Gemtek 定制固件配置与菜单处理。
+
+用法: python3 scripts/customize.py <源码根目录> <xr1710g|xg2010g>
+
+处理内容：
+1. 移除 bootstrap 等所有非猫饭主题的构建依赖，默认主题指向 maofan
+2. 将 files/ 下的默认设置（192.168.1.1、空 root 密码、猫饭主题、中文语言）覆盖进源码树
+3. 移除「系统 > 插件」等菜单并按中文标题字数升序重排四大菜单
+4. 写入设备 .config，执行 make defconfig 与上游 set-build-version.sh
+5. 校验主题、插件、EasyTier 版本与默认地址等关键配置
+"""
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import menu
+
+DEVICES = {
+    "xr1710g": "CONFIG_TARGET_airoha_an7581_DEVICE_gemtek_xr1710g=y",
+    "xg2010g": "CONFIG_TARGET_airoha_an7581_DEVICE_gemtek_xg2010g-ubi=y",
+}
+
+REQUIRED = (
+    "CONFIG_PACKAGE_luci-theme-maofan=y",
+    "CONFIG_PACKAGE_luci-app-maofan=y",
+    "CONFIG_PACKAGE_maofan-data=y",
+    "CONFIG_PACKAGE_maofan-stun=y",
+    "CONFIG_PACKAGE_easytier=y",
+    "CONFIG_PACKAGE_luci-app-easytier=y",
+    "CONFIG_EASYTIER_INCLUDE_WEBCONSOLE=y",
+    "CONFIG_PACKAGE_luci-compat=y",
+    "CONFIG_PACKAGE_luci-i18n-base-zh-cn=y",
+    "CONFIG_TARGET_DEFAULT_LAN_IP_FROM_PREINIT=y",
+    'CONFIG_TARGET_PREINIT_IP="192.168.1.1"',
+)
+
+FORBIDDEN_PKGS = (
+    "luci-app-ttyd", "ttyd",
+    "luci-app-pushbot", "luci-i18n-pushbot-zh-cn", "luci-app-wechatpush",
+    "luci-app-openclash", "luci-app-honk", "honk",
+    "luci-app-naoki66-iptvserver", "luci-i18n-naoki66-iptvserver-zh-cn",
+    "rtp2httpd", "igmpproxy", "omcproxy",
+    "luci-app-pbr", "luci-i18n-pbr-zh-cn", "pbr",
+    "luci-app-watchcat", "luci-i18n-watchcat-zh-cn", "watchcat",
+    "luci-app-wol", "luci-i18n-wol-zh-cn", "etherwake",
+    "luci-app-timewol", "luci-i18n-timewol-zh-cn",
+    "luci-app-zerotier", "luci-i18n-zerotier-zh-cn", "zerotier",
+    "luci-app-device-gateway",
+)
+
+
+def patch_theme_dependencies(src):
+    """去掉所有 feed Makefile 中指向其它主题的编译依赖。"""
+    patched = []
+    for mf in sorted((src / "feeds").glob("*/*/Makefile")):
+        try:
+            text = mf.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "luci-theme-bootstrap" not in text:
+            continue
+        new = re.sub(r'\+luci-theme-bootstrap\b', "+luci-theme-maofan", text)
+        if new != text:
+            mf.write_text(new, encoding="utf-8")
+            patched.append(mf.relative_to(src).as_posix())
+    print(f"  已替换 {len(patched)} 处 bootstrap 主题依赖")
+    for p in patched:
+        print(f"    - {p}")
+
+    luci_cfg = src / "feeds/luci/modules/luci-base/root/etc/config/luci"
+    if luci_cfg.is_file():
+        s = luci_cfg.read_text(encoding="utf-8")
+        s = s.replace("option mediaurlbase '/luci-static/bootstrap'",
+                      "option mediaurlbase '/luci-static/maofan'")
+        luci_cfg.write_text(s, encoding="utf-8")
+        print("  默认 mediaurlbase -> /luci-static/maofan")
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[2] not in DEVICES:
+        sys.exit("用法: python3 scripts/customize.py <源码根目录> <xr1710g|xg2010g>")
+    src = pathlib.Path(sys.argv[1]).resolve()
+    device = sys.argv[2]
+    repo = pathlib.Path(__file__).resolve().parents[1]
+
+    assert (src / "package/maofan/luci-theme-maofan/Makefile").is_file(), \
+        "猫饭主题包缺失，请先执行 install_maofan_release.py"
+    assert (src / "package/custom/luci-app-easytier/easytier/files/easytier-core").is_file(), \
+        "EasyTier 二进制缺失，请先执行 install_easytier.py"
+
+    print("===== [1] 移除其它主题依赖 =====")
+    patch_theme_dependencies(src)
+
+    print("===== [2] 覆盖 files/ 默认设置 =====")
+    shutil.copytree(repo / "files", src / "files", dirs_exist_ok=True)
+    print("  已安装:", (repo / "files/etc/uci-defaults/99-zz-gemtek-custom").relative_to(repo))
+
+    print("===== [3] 菜单裁剪与字数升序排序 =====")
+    plan = menu.apply(src)
+    second = {x["path"] for x in plan["second_level"]}
+    assert not (set(plan["removed"]) & second), "待移除菜单仍存在"
+    assert [x["han_count"] for x in plan["second_level"]] == \
+           sorted(x["han_count"] for x in plan["second_level"]), "菜单未按字数升序"
+
+    print("===== [4] 写入 .config 并执行 defconfig =====")
+    seed = (repo / "configs" / f"{device}.config").read_text(encoding="utf-8")
+    cfg = src / ".config"
+    cfg.write_text(seed + "\nCONFIG_DEVEL=y\nCONFIG_CCACHE=y\n", encoding="utf-8")
+    subprocess.run(["make", "-C", str(src), "defconfig"], check=True)
+
+    env = os.environ.copy()
+    env.setdefault("EXTRA_IMAGE_NAME", "maofan")
+    subprocess.run(["bash", "scripts/set-build-version.sh", ".config"],
+                   cwd=str(src), env=env, check=True)
+
+    print("===== [5] 校验最终 .config =====")
+    config = cfg.read_text(encoding="utf-8")
+    lines = set(config.splitlines())
+    assert DEVICES[device] in lines, f"设备 profile 未启用: {device}"
+    for req in REQUIRED:
+        assert req in lines, f"必需配置缺失: {req}"
+    for p in FORBIDDEN_PKGS:
+        assert f"CONFIG_PACKAGE_{p}=y" not in lines, f"已移除插件仍被启用: {p}"
+    themes = [l for l in lines if re.match(r"^CONFIG_PACKAGE_luci-theme-.*=y$", l)]
+    assert themes == ["CONFIG_PACKAGE_luci-theme-maofan=y"], f"存在多余主题: {themes}"
+    print("PASS: 设备 profile / 猫饭唯一主题 / EasyTier / 已移除插件 / 默认 192.168.1.1")
+
+
+if __name__ == "__main__":
+    main()

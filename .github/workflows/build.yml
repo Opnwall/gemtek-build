@@ -1,0 +1,235 @@
+name: Build Gemtek Custom Firmware (XR1710G / XG2010G)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: '上游源码分支或提交（默认 master）'
+        type: string
+        default: 'master'
+      enable_ccache:
+        description: '启用 ccache + dl 缓存加速'
+        type: boolean
+        default: true
+      publish_release:
+        description: '编译并校验成功后发布 GitHub Release'
+        type: boolean
+        default: true
+  schedule:
+    # 每天北京时间 00:00 自动同步上游最新代码并编译
+    - cron: '0 16 * * *'
+  push:
+    branches: [master, main]
+    paths:
+      - 'configs/**'
+      - 'files/**'
+      - 'package/**'
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemtek-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - device: xr1710g
+            profile: gemtek_xr1710g
+            model: Gemtek XR1710G
+          - device: xg2010g
+            profile: gemtek_xg2010g-ubi
+            model: Gemtek XG2010G
+    env:
+      CCACHE_MAXSIZE: 4G
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: file_macro,locale,time_macros
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: Checkout build repo
+        uses: actions/checkout@v4
+
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h
+
+      - name: Install build dependencies
+        timeout-minutes: 25
+        run: |
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          for i in 1 2 3; do
+            sudo apt-get update -y $APT_OPTS && break
+            echo "apt-get update 第 $i 次失败，重试"
+            sleep 10
+          done
+          sudo apt-get install -y $APT_OPTS \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler file flex gawk gettext \
+            gcc-multilib g++-multilib git gperf haveged help2man intltool \
+            lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev \
+            libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev \
+            libssl-dev libtool libyaml-dev lld llvm ninja-build p7zip p7zip-full patch \
+            pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools \
+            qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo time \
+            uglifyjs upx-ucl unzip wget xmlto xsltproc xxd zlib1g-dev zstd
+
+      - name: Clone upstream source at build time
+        env:
+          SOURCE_REF: ${{ inputs.source_ref || 'master' }}
+        run: |
+          git init gemtek-src
+          git -C gemtek-src remote add origin https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed.git
+          git -C gemtek-src fetch --depth 1 origin "$SOURCE_REF"
+          git -C gemtek-src checkout --detach FETCH_HEAD
+          git -C gemtek-src rev-parse HEAD | tee source-version.txt
+
+      - name: Download latest MaoFan theme release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "===== 从 huladabang/luci-theme-maofan 拉取最新 Release ====="
+          python3 scripts/install_maofan_release.py gemtek-src
+          grep -H '^PKG_VERSION' gemtek-src/package/maofan/*/Makefile
+
+      - name: Restore ccache & dl cache
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_ccache }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            gemtek-src/dl
+            gemtek-src/.ccache
+          key: gemtek-${{ matrix.device }}-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-${{ github.run_id }}
+          restore-keys: |
+            gemtek-${{ matrix.device }}-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-
+            gemtek-${{ matrix.device }}-
+
+      - name: Update & install feeds
+        working-directory: gemtek-src
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          bash scripts/fix-stale-golang-host.sh
+          FEED_PATCHES_STRICT=1 bash scripts/apply-feed-patches.sh
+
+      - name: Install EasyTier 2.7.2 binaries and LuCI package
+        run: |
+          python3 scripts/install_easytier.py gemtek-src
+          grep -i VERSION package/custom/luci-app-easytier/version.mk
+          ls -lh gemtek-src/package/custom/luci-app-easytier/easytier/files/
+
+      - name: Customize config, themes, defaults and menus
+        run: |
+          echo "===== ${{ matrix.model }} 定制配置 ====="
+          python3 scripts/customize.py gemtek-src '${{ matrix.device }}'
+          echo "--- 猫饭主题与 EasyTier 关键配置 ---"
+          grep -E '^CONFIG_PACKAGE_(luci-theme-maofan|luci-app-maofan|maofan-data|maofan-stun|easytier|luci-app-easytier)=y' gemtek-src/.config
+
+      - name: Download sources
+        working-directory: gemtek-src
+        run: |
+          make download -j"$(nproc)" BUILD_LOG=1 2>&1 | tee ../download.log
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: Build firmware
+        working-directory: gemtek-src
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/gemtek-src/.ccache
+          ENABLE_CCACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_ccache }}
+        run: |
+          set -o pipefail
+          if [ "$ENABLE_CCACHE" = "true" ]; then ccache -z || true; fi
+          make -j2 world BUILD_LOG=1 2>&1 | tee ../build.log || make -j1 V=s 2>&1 | tee ../build-retry.log
+          if [ "$ENABLE_CCACHE" = "true" ]; then ccache -s || true; fi
+
+      - name: Verify final FIT image
+        run: python3 scripts/verify.py gemtek-src '${{ matrix.device }}' | tee verification.txt
+
+      - name: Collect artifacts
+        env:
+          DEVICE: ${{ matrix.device }}
+          PROFILE: ${{ matrix.profile }}
+          MODEL: ${{ matrix.model }}
+        run: |
+          mkdir -p "release/${MODEL}"
+          cp -v gemtek-src/bin/targets/airoha/an7581/*"${PROFILE}"*.itb "release/${MODEL}/"
+          cp -v gemtek-src/bin/targets/airoha/an7581/*"${PROFILE}"*.manifest "release/${MODEL}/"
+          cp -v gemtek-src/bin/targets/airoha/an7581/{config.buildinfo,feeds.buildinfo,version.buildinfo} "release/${MODEL}/"
+          cp -v gemtek-src/menu-plan.json "release/${MODEL}/"
+          cp -v gemtek-src/.config "release/${MODEL}/final.config"
+          cp -v source-version.txt verification.txt "release/${MODEL}/"
+          (cd "release/${MODEL}" && sha256sum ./* > SHA256SUMS && sha256sum -c SHA256SUMS)
+          (cd release && zip -q -r "../GEMTEK-${DEVICE}-${GITHUB_RUN_NUMBER}.zip" "${MODEL}")
+          ls -lh "GEMTEK-${DEVICE}-${GITHUB_RUN_NUMBER}.zip"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.device }}
+          path: GEMTEK-${{ matrix.device }}-*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.device }}
+          path: |
+            *.log
+            source-version.txt
+            gemtek-src/menu-plan.json
+            gemtek-src/.config
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: firmware
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="gemtek-$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
+          cat > /tmp/release-notes.txt <<'EOF'
+          ## Gemtek XR1710G / XG2010G 定制固件
+
+          - 源码：naoki66/ImmortalWrt-for-Gemtek-brightspeed（编译时现拉，仓库不含主仓源码）
+          - 默认主题：猫饭最新 Release（v1.3.3 及以上自动拉取），仅保留猫饭，移除 bootstrap / naoki66 / argon 等其它主题
+          - EasyTier：集成官方 v2.7.2 aarch64 二进制（easytier-core / easytier-cli / easytier-web）
+          - 已移除：终端(ttyd)、全能推送(pushbot/微信推送)、OpenClash/honk、系统>插件、IPTV转发、策略路由、watchcat、网络唤醒、定时唤醒、ZeroTier、指定网关
+          - 状态/系统/服务/网络二级菜单按中文标题字数升序排列（详见各机型 menu-plan.json）
+          - 默认管理地址 192.168.1.1，root 密码为空
+          - 每个压缩包含 SHA256SUMS、最终 .config、菜单排序清单与 FIT 镜像校验结果
+
+          ⚠️ XR1710G 请使用原厂 U-Boot + chainloader 布局，切勿刷写 UBI 布局镜像；XG2010G 需配合 naoki66/uboot-an758x 引导。刷机前请阅读上游刷写说明并备份原厂分区。
+          EOF
+          gh release create "$tag" firmware/*.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Gemtek 定制固件 $(TZ=Asia/Shanghai date +%F) #${GITHUB_RUN_NUMBER}" \
+            --notes-file /tmp/release-notes.txt
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
+            --jq 'map(select(.tagName | startswith("gemtek-"))) | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
+            | while read -r old; do
+                [ -z "$old" ] || gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+              done
