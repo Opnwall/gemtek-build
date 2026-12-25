@@ -121,6 +121,7 @@ jobs:
           sed -i 's|^src-git .* argon |# argon theme removed: |' feeds.conf.default
           rm -rf patches/feeds/argon
           ./scripts/feeds update -a
+          python3 ../scripts/cleanup_stale_patches.py .
           ./scripts/feeds install -a
           bash scripts/fix-stale-golang-host.sh
           FEED_PATCHES_STRICT=1 bash scripts/apply-feed-patches.sh
