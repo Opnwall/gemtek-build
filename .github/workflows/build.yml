@@ -125,6 +125,9 @@ jobs:
           ./scripts/feeds install -a
           bash scripts/fix-stale-golang-host.sh
           FEED_PATCHES_STRICT=1 bash scripts/apply-feed-patches.sh
+          # 上游补丁已应用到 feed 检出；后续菜单字数排序会改写 menu.d，
+          # 移除补丁目录避免 make 的 feed-patches 钩子重复校验时误报失败
+          rm -rf patches/feeds
 
       - name: Install EasyTier 2.7.2 binaries and LuCI package
         run: |

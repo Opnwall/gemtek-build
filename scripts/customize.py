@@ -58,7 +58,7 @@ FORBIDDEN_PKGS = (
 def patch_theme_dependencies(src):
     """去掉所有 feed Makefile 中指向其它主题的编译依赖。"""
     patched = []
-    for mf in sorted((src / "feeds").glob("*/*/Makefile")):
+    for mf in sorted((src / "feeds").rglob("Makefile")):
         try:
             text = mf.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
