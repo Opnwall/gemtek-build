@@ -13,11 +13,9 @@
 
 ## 定制内容
 
-- **默认主题**：每次编译自动拉取 [huladabang/luci-theme-maofan](https://github.com/huladabang/luci-theme-maofan) 最新 Release（`luci-app-maofan` / `luci-theme-maofan` / `maofan-data` / `maofan-stun`）；移除 `bootstrap`、`naoki66`、`argon`、`material`、`footstrap` 等所有其它主题及构建依赖，LuCI 默认进入猫饭主题。
-- **EasyTier 2.7.2**：内置 EasyTier 官方 v2.7.2 aarch64 二进制（`easytier-core` / `easytier-cli` / `easytier-web-embed`）与配套 LuCI 界面、init 修复。
-- **移除插件**：终端（ttyd）、全能推送（pushbot，含微信推送）、OpenClash（含 honk 代理栈）、系统 → 插件页面、IPTV 转发（iptvserver/rtp2httpd/igmpproxy/omcproxy）、策略路由（pbr）、watchcat、网络唤醒（wol）、定时唤醒（timewol）、ZeroTier、指定网关（device-gateway）及其语言包与依赖包。
-- **菜单排序**：状态、系统、服务、网络下二级菜单按中文显示名（取自 `po/zh_Hans` / `po/zh-cn`）字数升序排列，同时作用于 JSON menu.d 与 Lua controller；排序清单见 `menu-plan.json`。
-- **默认设置**：管理地址 `192.168.1.1`（preinit 与 uci-defaults 双保险），`root` 密码为空，语言简体中文。
+- **默认主题**：每次编译自动拉取 [huladabang/luci-theme-maofan](https://github.com/huladabang/luci-theme-maofan) 最新 Release（`luci-app-maofan` / `luci-theme-maofan` / `maofan-data` / `maofan-stun`），LuCI 默认进入猫饭主题。
+- **集成插件**：HomeProxy、Honk、EasyTier、DDNS、Acme。
+- **默认设置**：管理地址 `192.168.1.1`（preinit 与 uci-defaults 双保险），`root` 密码为空。
 
 ## 目录结构
 
