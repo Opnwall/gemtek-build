@@ -117,6 +117,9 @@ jobs:
       - name: Update & install feeds
         working-directory: gemtek-src
         run: |
+          # 本固件仅保留猫饭主题：禁用 argon feed 及其已失效的上游补丁
+          sed -i 's|^src-git .* argon |# argon theme removed: |' feeds.conf.default
+          rm -rf patches/feeds/argon
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           bash scripts/fix-stale-golang-host.sh
