@@ -1,6 +1,6 @@
 # Gemtek XR1710G / XG2010G 定制固件自动编译
 
-基于 [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) 的 GitHub Actions 自动编译仓库，参考 [Opnwall/zwrt-build](https://github.com/Opnwall/zwrt-build) 组织方式：**本仓库不存放主仓源码，只保存设备配置、定制包、菜单脚本与工作流；每次编译由 Actions 现拉上游源码并自动构建、校验、发布**。
+基于 [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) 的 GitHub Actions 自动编译仓库，**本仓库不存放主仓源码，只保存设备配置、定制包、菜单脚本与工作流；每次编译由 Actions 现拉上游源码并自动构建、校验、发布**。
 
 ## 设备与镜像
 
