@@ -47,6 +47,14 @@ REQUIRED = (
     'CONFIG_TARGET_PREINIT_IP="192.168.1.1"',
 )
 
+DEVICE_REQUIRED = {
+    "xr1710g": (
+        "CONFIG_PACKAGE_luci-app-homeproxy=y",
+        "CONFIG_PACKAGE_sing-box=y",
+    ),
+    "xg2010g": (),
+}
+
 FORBIDDEN_PKGS = (
     "luci-app-ttyd", "ttyd",
     "luci-app-pushbot", "luci-i18n-pushbot-zh-cn", "luci-app-wechatpush",
@@ -232,7 +240,7 @@ def main():
     config = cfg.read_text(encoding="utf-8")
     lines = set(config.splitlines())
     assert DEVICES[device] in lines, f"设备 profile 未启用: {device}"
-    for req in REQUIRED:
+    for req in REQUIRED + DEVICE_REQUIRED[device]:
         assert req in lines, f"必需配置缺失: {req}"
     for p in FORBIDDEN_PKGS:
         assert f"CONFIG_PACKAGE_{p}=y" not in lines, f"已移除插件仍被启用: {p}"

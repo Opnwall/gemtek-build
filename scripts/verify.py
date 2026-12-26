@@ -113,6 +113,12 @@ def main():
     installed = {re.match(r"^([\w-]+) - ", l).group(1)
                  for l in manifest.splitlines() if re.match(r"^[\w-]+ - ", l)}
     assert "luci-app-acme" in installed and "acme-acmesh-dnsapi" in installed, "ACME 插件未安装"
+    if device == "xr1710g":
+        assert "luci-app-homeproxy" in installed and "sing-box" in installed, \
+            "XR1710G 的 HomeProxy 插件未安装"
+    else:
+        assert "luci-app-homeproxy" not in installed and "sing-box" not in installed, \
+            "XG2010G 不应包含 HomeProxy 插件"
     themes = re.findall(r"^(luci-theme-[\w-]+) - ", manifest, re.M)
     assert themes == ["luci-theme-maofan"], f"存在其他主题: {themes}"
     leaked = sorted(set(FORBIDDEN) & installed)
