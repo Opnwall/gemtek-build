@@ -22,10 +22,12 @@ import sys
 # Second-level LuCI paths to remove. Descendants of a path are removed too.
 REMOVE_PATHS = (
     'admin/system/plugins',           # 系统 > 插件
+    'admin/onu/diagnostics',          # ONU > PON 诊断
 )
 
 # Packages removed from the firmware: any menu node depending on them is also removed.
 REMOVE_PKGS = frozenset((
+    'airoha-pon-debug',
     'luci-app-ttyd', 'ttyd',
     'luci-app-pushbot', 'luci-app-wechatpush',
     'luci-app-openclash', 'luci-app-honk', 'honk',
@@ -433,8 +435,48 @@ def apply(src, check=False):
 
     # --- 3. Sort by Chinese character count and assign new order ------------
     ordered = sorted(nodes.items(), key=lambda kv: (kv[1]['han'], kv[1]['orig_order'], kv[0]))
+
+    # Explicit relative-position overrides requested for the device:
+    #   LED Configuration immediately above Backup / Flash Firmware;
+    #   IP/MAC Binding immediately after Diagnostics.
+    RELATIVE_OVERRIDES = (
+        ('admin/system/leds', 'admin/system/flash', False),
+        ('admin/network/arpbind', 'admin/network/diagnostics', True),
+    )
+
+    def reposition(items, moving, anchor, after):
+        paths = [k for k, _ in items]
+        if moving not in paths or anchor not in paths:
+            return items
+        result = [it for it in items if it[0] != moving]
+        pos = next(i for i, (k, _) in enumerate(result) if k == anchor) + (1 if after else 0)
+        result.insert(pos, next(it for it in items if it[0] == moving))
+        return result
+
+    for moving, anchor, after in RELATIVE_OVERRIDES:
+        ordered = reposition(ordered, moving, anchor, after)
+
+    # Explicit order for the 服务 menu (admin/services/*) requested for the device:
+    #   动态 DNS -> ACME 证书 -> HomeProxy -> UPnP IGD 和 PCP
+    SERVICES_ORDER = (
+        'admin/services/ddns',
+        'admin/services/acme',
+        'admin/services/homeproxy',
+        'admin/services/upnp',
+    )
+    svc_positions = [i for i, (k, _) in enumerate(ordered) if k.startswith('admin/services/')]
+    svc_present = [k for k in SERVICES_ORDER if any(i[0] == k for i in ordered)]
+    if len(svc_present) == len(svc_positions):
+        by_path = dict(ordered)
+        for pos, k in zip(svc_positions, svc_present):
+            ordered[pos] = (k, by_path[k])
+
     plan = {
-        'rule': 'second-level LuCI menus sorted ascending by Chinese character count of zh_cn title',
+        'rule': 'second-level LuCI menus sorted ascending by Chinese character count of zh_cn title, with explicit relative-position and 服务-group overrides',
+        'relative_overrides': [
+            {'moving': m, 'anchor': a, 'after': a_flag} for m, a, a_flag in RELATIVE_OVERRIDES
+        ],
+        'services_order': list(SERVICES_ORDER),
         'removed': list(REMOVE_PATHS),
         'removed_views': sorted(v.relative_to(src).as_posix() for v in removed_views),
         'second_level': [],

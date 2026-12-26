@@ -32,6 +32,7 @@ MAOFAN_ASSETS = (
      "luci-theme-maofan/root/www/luci-static/resources/menu-maofan.js"),
 )
 FORBIDDEN = (
+    "airoha-pon-debug", "asterisk", "naoki66-proxy-preserve",
     "luci-app-ttyd", "ttyd", "luci-app-pushbot", "luci-app-wechatpush",
     "luci-app-openclash", "luci-app-honk", "honk",
     "luci-app-naoki66-iptvserver", "rtp2httpd", "igmpproxy", "omcproxy",
@@ -126,8 +127,22 @@ def main():
 
     # 菜单排序与移除校验
     plan = json.loads((src / "menu-plan.json").read_text())
-    assert [x["han_count"] for x in plan["second_level"]] == \
-           sorted(x["han_count"] for x in plan["second_level"]), "菜单未按字数升序"
+    second = plan["second_level"]
+    paths = [x["path"] for x in second]
+    exempt = {"admin/system/leds", "admin/network/arpbind",
+              "admin/services/ddns", "admin/services/acme",
+              "admin/services/homeproxy", "admin/services/upnp"}
+    han = [x["han_count"] for x in second if x["path"] not in exempt]
+    assert han == sorted(han), "菜单未按字数升序"
+    assert paths.index("admin/system/leds") + 1 == paths.index("admin/system/flash"), \
+        "LED 配置应紧邻在备份与更新上方"
+    assert paths.index("admin/network/arpbind") == paths.index("admin/network/diagnostics") + 1, \
+        "IP/MAC 绑定应紧邻在网络诊断后面"
+    expected_svc = ["admin/services/ddns", "admin/services/acme",
+                    "admin/services/homeproxy", "admin/services/upnp"]
+    actual_svc = [p for p in paths if p in expected_svc]
+    assert actual_svc == [p for p in expected_svc if p in paths], \
+        f"服务菜单顺序不符: {actual_svc}"
     merged = {}
     for p in sorted((r / "usr/share/luci/menu.d").glob("*.json")):
         merged.update(json.loads(re.sub(r",(\s*[}\]])", r"\1", p.read_text())))
@@ -137,7 +152,7 @@ def main():
         spec = merged.get(item["path"])
         if isinstance(spec, dict) and "order" in spec:
             assert spec["order"] == item["order"], (item["path"], spec["order"], item["order"])
-    print("PASS: 设备 DTB、空 root 密码、192.168.1.1、猫饭唯一主题、EasyTier 2.7.2、菜单字数升序、已移除插件")
+    print("PASS: 设备 DTB、空 root 密码、192.168.1.1、猫饭唯一主题、EasyTier 2.7.2、菜单字数升序及指定相对位置、已移除插件")
 
 
 if __name__ == "__main__":

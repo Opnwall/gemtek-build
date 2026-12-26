@@ -4,6 +4,7 @@
 # 默认主题：猫饭，语言：简体中文
 uci -q set luci.main.mediaurlbase="/luci-static/maofan"
 uci -q set luci.main.lang="zh_cn"
+uci -q delete luci.themes.naoki66
 uci -q commit luci
 
 # 默认管理地址：192.168.1.1
