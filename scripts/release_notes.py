@@ -129,10 +129,13 @@ def main():
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
     build_time = now.strftime("%Y-%m-%d %H:%M:%S +08:00")
-    tag = f"gemtek-{now.strftime('%Y%m%d')}-{run_number}" if run_number else f"gemtek-{now.strftime('%Y%m%d')}"
+    tag = os.environ.get("RELEASE_TAG") or (
+        f"gemtek-{now.strftime('%Y%m%d')}-{run_number}" if run_number
+        else f"gemtek-{now.strftime('%Y%m%d')}")
+    title_devices = " / ".join(MODEL_NAME.get(d, d) for d in ORDER if d in records)
 
     lines = [
-        "## Gemtek XR1710G / XG2010G 定制固件",
+        f"## {title_devices} 定制固件",
         "",
         f"- 构建时间：{build_time}",
         f"- 定制构建版本：{tag}（构建号 #{run_number}，构建仓库 commit `{commit[:12]}`）" if commit

@@ -1,4 +1,4 @@
-name: Build Gemtek Custom Firmware (XR1710G / XG2010G)
+name: Build Gemtek XR1710G Firmware
 
 on:
   workflow_dispatch:
@@ -21,34 +21,24 @@ on:
   push:
     branches: [master, main]
     paths:
-      - 'configs/**'
+      - 'configs/xr1710g.config'
+      - 'configs/xr1710g/**'
       - 'files/**'
       - 'package/**'
       - 'scripts/**'
-      - '.github/workflows/build.yml'
+      - '.github/workflows/build-xr1710g.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: gemtek-build-${{ github.ref }}
+  group: gemtek-xr1710g-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        include:
-          - device: xr1710g
-            profile: gemtek_xr1710g
-            model: Gemtek XR1710G
-          - device: xg2010g
-            profile: gemtek_xg2010g-ubi
-            model: Gemtek XG2010G
     env:
       CCACHE_MAXSIZE: 4G
       CCACHE_COMPILERCHECK: content
@@ -110,10 +100,10 @@ jobs:
             gemtek-src/dl
             gemtek-src/.ccache
             gemtek-src/staging_dir/hostpkg/cargo
-          key: gemtek-${{ matrix.device }}-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-${{ github.run_id }}
+          key: gemtek-xr1710g-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-${{ github.run_id }}
           restore-keys: |
-            gemtek-${{ matrix.device }}-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-
-            gemtek-${{ matrix.device }}-
+            gemtek-xr1710g-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-
+            gemtek-xr1710g-
 
       - name: Update & install feeds
         working-directory: gemtek-src
@@ -138,8 +128,8 @@ jobs:
 
       - name: Customize config, themes, defaults and menus
         run: |
-          echo "===== ${{ matrix.model }} 定制配置 ====="
-          python3 scripts/customize.py gemtek-src '${{ matrix.device }}'
+          echo "===== Gemtek XR1710G 定制配置 ====="
+          python3 scripts/customize.py gemtek-src xr1710g
           echo "--- 猫饭主题与 EasyTier 关键配置 ---"
           grep -E '^CONFIG_PACKAGE_(luci-theme-maofan|luci-app-maofan|maofan-data|maofan-stun|easytier|luci-app-easytier)=y' gemtek-src/.config
 
@@ -161,30 +151,26 @@ jobs:
           if [ "$ENABLE_CCACHE" = "true" ]; then ccache -s || true; fi
 
       - name: Verify final FIT image
-        run: python3 scripts/verify.py gemtek-src '${{ matrix.device }}' | tee verification.txt
+        run: python3 scripts/verify.py gemtek-src xr1710g | tee verification.txt
 
       - name: Collect artifacts
-        env:
-          DEVICE: ${{ matrix.device }}
-          PROFILE: ${{ matrix.profile }}
-          MODEL: ${{ matrix.model }}
         run: |
-          mkdir -p "release/${MODEL}"
-          cp -v gemtek-src/bin/targets/airoha/an7581/*"${PROFILE}"*.itb "release/${MODEL}/"
-          cp -v gemtek-src/bin/targets/airoha/an7581/*"${PROFILE}"*.manifest "release/${MODEL}/"
-          cp -v gemtek-src/bin/targets/airoha/an7581/{config.buildinfo,feeds.buildinfo,version.buildinfo} "release/${MODEL}/"
-          cp -v gemtek-src/menu-plan.json "release/${MODEL}/"
-          cp -v gemtek-src/.config "release/${MODEL}/final.config"
-          cp -v source-version.txt verification.txt "release/${MODEL}/"
-          (cd "release/${MODEL}" && sha256sum ./* > SHA256SUMS && sha256sum -c SHA256SUMS)
-          (cd release && zip -q -r "../GEMTEK-${DEVICE}-${GITHUB_RUN_NUMBER}.zip" "${MODEL}")
-          ls -lh "GEMTEK-${DEVICE}-${GITHUB_RUN_NUMBER}.zip"
+          mkdir -p "release/Gemtek XR1710G"
+          cp -v gemtek-src/bin/targets/airoha/an7581/*gemtek_xr1710g*.itb "release/Gemtek XR1710G/"
+          cp -v gemtek-src/bin/targets/airoha/an7581/*gemtek_xr1710g*.manifest "release/Gemtek XR1710G/"
+          cp -v gemtek-src/bin/targets/airoha/an7581/{config.buildinfo,feeds.buildinfo,version.buildinfo} "release/Gemtek XR1710G/"
+          cp -v gemtek-src/menu-plan.json "release/Gemtek XR1710G/"
+          cp -v gemtek-src/.config "release/Gemtek XR1710G/final.config"
+          cp -v source-version.txt verification.txt "release/Gemtek XR1710G/"
+          (cd "release/Gemtek XR1710G" && sha256sum ./* > SHA256SUMS && sha256sum -c SHA256SUMS)
+          (cd release && zip -q -r "../GEMTEK-xr1710g-${GITHUB_RUN_NUMBER}.zip" "Gemtek XR1710G")
+          ls -lh "GEMTEK-xr1710g-${GITHUB_RUN_NUMBER}.zip"
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ matrix.device }}
-          path: GEMTEK-${{ matrix.device }}-*.zip
+          name: firmware-xr1710g
+          path: GEMTEK-xr1710g-*.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -192,7 +178,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: logs-${{ matrix.device }}
+          name: logs-xr1710g
           path: |
             *.log
             source-version.txt
@@ -209,7 +195,7 @@ jobs:
             gemtek-src/dl
             gemtek-src/.ccache
             gemtek-src/staging_dir/hostpkg/cargo
-          key: gemtek-${{ matrix.device }}-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-${{ github.run_id }}
+          key: gemtek-xr1710g-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-${{ github.run_id }}
 
   publish:
     needs: build
@@ -221,11 +207,11 @@ jobs:
     steps:
       - name: Checkout build repo
         uses: actions/checkout@v4
-      - name: Download all artifacts
+
+      - name: Download XR1710G artifact
         uses: actions/download-artifact@v4
         with:
-          pattern: firmware-*
-          merge-multiple: true
+          name: firmware-xr1710g
           path: firmware
 
       - name: Generate release notes from build artifacts
@@ -234,22 +220,22 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: gemtek-xr1710g-$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_RUN_NUMBER}
         run: |
-          tag="gemtek-$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
           cat /tmp/release-notes.txt
-          gh release create "$tag" firmware/*.zip --repo "$GITHUB_REPOSITORY" \
+          gh release create "$RELEASE_TAG" firmware/*.zip --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Gemtek 定制固件 $(TZ=Asia/Shanghai date +%F) #${GITHUB_RUN_NUMBER}" \
+            --title "Gemtek XR1710G 定制固件 $(TZ=Asia/Shanghai date +%F) #${GITHUB_RUN_NUMBER}" \
             --notes-file /tmp/release-notes.txt
-          # 只保留最近 3 个 Release
+          # 只保留最近 3 个 XR1710G Release
           gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
-            --jq 'map(select(.tagName | startswith("gemtek-"))) | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
+            --jq 'map(select(.tagName | startswith("gemtek-xr1710g-"))) | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
             | while read -r old; do
                 [ -z "$old" ] || gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
               done
 
-      - name: Keep only the latest 3 workflow runs
+      - name: Keep only the latest 3 XR1710G workflow runs
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/cleanup_runs.py --keep 3
+        run: python3 scripts/cleanup_runs.py --workflow build-xr1710g.yml --keep 3

@@ -112,6 +112,32 @@ def patch_theme_dependencies(src):
             print("  已移除 luci-app-onu 对 omcproxy 的依赖")
 
 
+def patch_rust_pkg_depends(src):
+    """为 onu_config 的 Rust 包补齐 libstd-rust 运行依赖。
+
+    上游 airoha-pon-daemons / airoha-ponctl 的 DEPENDS 使用
+    $(RUST_PKG_DEPENDS)，但在 feeds 元数据收集阶段该变量未能展开，
+    导致 airoha-pond / ponctl 打包时报缺少 libstd-<ID>.so。
+    显式补上 +libstd-rust，使动态链接的 Rust 二进制通过依赖校验。
+    """
+    patched = []
+    for mf in sorted((src / "feeds" / "onu_config").glob("*/Makefile")):
+        try:
+            text = mf.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "$(RUST_PKG_DEPENDS)" not in text or "+libstd-rust" in text:
+            continue
+        mf.write_text(
+            text.replace("$(RUST_PKG_DEPENDS)", "$(RUST_PKG_DEPENDS) +libstd-rust"),
+            encoding="utf-8",
+        )
+        patched.append(mf.relative_to(src).as_posix())
+    print(f"  已为 {len(patched)} 个 Rust 包补齐 libstd-rust 运行依赖")
+    for p in patched:
+        print(f"    - {p}")
+
+
 def patch_stale_rust_includes(src):
     """将已迁移到 buildroot 的 rust-package.mk 旧路径改为新路径。
 
@@ -200,7 +226,8 @@ def main():
     print("===== [1] 移除其它主题依赖 =====")
     patch_theme_dependencies(src)
 
-    print("===== [1b] 修复上游 Rust 包过期 include 路径 =====")
+    print("===== [1b] 修复上游 Rust 包过期 include 路径与运行依赖 =====")
+    patch_rust_pkg_depends(src)
     patch_stale_rust_includes(src)
     patch_rust_crates_fetch(src)
     patch_rust_offline_flag(src)
