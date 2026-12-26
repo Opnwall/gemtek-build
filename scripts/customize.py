@@ -131,6 +131,29 @@ def patch_stale_rust_includes(src):
         print(f"    - {p}")
 
 
+def patch_rust_crates_fetch(src):
+    """允许 onu_config 的 Rust 包从 crates.io 拉取 Cargo.lock 锁定的依赖。
+
+    上游 include/rust-package.mk 默认给 cargo 传 --offline，但
+    onu_config/airoha-pon-daemons 既没有 vendor tarball 也没有预置 crate 缓存，
+    离线构建会报 “no matching package named `aes` found”。
+    设置 PKG_SKIP_DOWNLOAD:=1 可去掉 --offline，同时保留 --locked 校验。
+    """
+    patched = []
+    for mf in sorted((src / "feeds").rglob("Makefile")):
+        try:
+            text = mf.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "rust-package.mk" not in text or "PKG_SKIP_DOWNLOAD" in text:
+            continue
+        mf.write_text(text.rstrip() + "\n\nPKG_SKIP_DOWNLOAD:=1\n", encoding="utf-8")
+        patched.append(mf.relative_to(src).as_posix())
+    print(f"  已为 {len(patched)} 个 Rust 包启用 crates.io 依赖拉取")
+    for p in patched:
+        print(f"    - {p}")
+
+
 def main():
     if len(sys.argv) != 3 or sys.argv[2] not in DEVICES:
         sys.exit("用法: python3 scripts/customize.py <源码根目录> <xr1710g|xg2010g>")
@@ -148,6 +171,7 @@ def main():
 
     print("===== [1b] 修复上游 Rust 包过期 include 路径 =====")
     patch_stale_rust_includes(src)
+    patch_rust_crates_fetch(src)
 
     print("===== [2] 覆盖 files/ 默认设置 =====")
     shutil.copytree(repo / "files", src / "files", dirs_exist_ok=True)
@@ -170,6 +194,14 @@ def main():
         encoding="utf-8",
     )
     subprocess.run(["make", "-C", str(src), "defconfig"], check=True)
+
+    # include/cargo-net.mk 将重试配置写到 dl/cargo，而 include/rust-values.mk
+    # 将 CARGO_HOME 指向 staging_dir/hostpkg/cargo；同步一份以提升拉取稳定性
+    cargo_cfg = src / "dl/cargo/config.toml"
+    cargo_home_cfg = src / "staging_dir/hostpkg/cargo/config.toml"
+    if cargo_cfg.is_file():
+        cargo_home_cfg.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(cargo_cfg, cargo_home_cfg)
 
     env = os.environ.copy()
     env.setdefault("EXTRA_IMAGE_NAME", "maofan")
