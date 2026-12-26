@@ -138,6 +138,27 @@ def patch_rust_pkg_depends(src):
         print(f"    - {p}")
 
 
+def patch_image_gzip_kernel(src):
+    """将上游 an7581.mk 中已失效的 Build/gzip 换成 libdeflate-gzip。
+
+    当前 buildroot 的 include/image-commands.mk 已移除 Build/gzip，但上游
+    target/linux/airoha/image/an7581.mk 的 Device/gemtek_xg2010g-common 等
+    仍使用 `KERNEL := kernel-bin | gzip`，导致 target/linux/install 报
+    "Missing Build/gzip"。同文件其它设备已改用 libdeflate-gzip，其输出同为
+    标准 gzip 流，与 FIT 中的 `-C gzip` 兼容。
+    """
+    mk = src / "target/linux/airoha/image/an7581.mk"
+    if not mk.is_file():
+        return
+    text = mk.read_text(encoding="utf-8")
+    old = "KERNEL := kernel-bin | gzip"
+    new = "KERNEL := kernel-bin | libdeflate-gzip"
+    count = text.count(old)
+    if count:
+        mk.write_text(text.replace(old, new), encoding="utf-8")
+        print(f"  已将 an7581.mk 中 {count} 处 kernel-bin | gzip 替换为 libdeflate-gzip")
+
+
 def patch_stale_rust_includes(src):
     """将已迁移到 buildroot 的 rust-package.mk 旧路径改为新路径。
 
@@ -229,6 +250,7 @@ def main():
     print("===== [1b] 修复上游 Rust 包过期 include 路径与运行依赖 =====")
     patch_rust_pkg_depends(src)
     patch_stale_rust_includes(src)
+    patch_image_gzip_kernel(src)
     patch_rust_crates_fetch(src)
     patch_rust_offline_flag(src)
 
