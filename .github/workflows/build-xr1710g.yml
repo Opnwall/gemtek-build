@@ -214,13 +214,16 @@ jobs:
           name: firmware-xr1710g
           path: firmware
 
+      - name: Compute release tag
+        run: |
+          echo "RELEASE_TAG=gemtek-xr1710g-$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
       - name: Generate release notes from build artifacts
         run: python3 scripts/release_notes.py firmware /tmp/release-notes.txt
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: gemtek-xr1710g-$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_RUN_NUMBER}
         run: |
           cat /tmp/release-notes.txt
           gh release create "$RELEASE_TAG" firmware/*.zip --repo "$GITHUB_REPOSITORY" \
