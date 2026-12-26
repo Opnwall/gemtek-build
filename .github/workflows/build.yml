@@ -186,7 +186,7 @@ jobs:
           name: firmware-${{ matrix.device }}
           path: GEMTEK-${{ matrix.device }}-*.zip
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload logs on failure
         if: failure()
@@ -217,6 +217,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - name: Checkout build repo
         uses: actions/checkout@v4
@@ -240,8 +241,15 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Gemtek 定制固件 $(TZ=Asia/Shanghai date +%F) #${GITHUB_RUN_NUMBER}" \
             --notes-file /tmp/release-notes.txt
+          # 只保留最近 3 个 Release
           gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
             --jq 'map(select(.tagName | startswith("gemtek-"))) | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
             | while read -r old; do
                 [ -z "$old" ] || gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
               done
+
+      - name: Keep only the latest 3 workflow runs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/cleanup_runs.py --keep 3
