@@ -456,19 +456,22 @@ def apply(src, check=False):
     for moving, anchor, after in RELATIVE_OVERRIDES:
         ordered = reposition(ordered, moving, anchor, after)
 
-    # Explicit order for the 服务 menu (admin/services/*) requested for the device:
-    #   动态 DNS -> ACME 证书 -> HomeProxy -> UPnP IGD 和 PCP
+    # Explicit order for the 服务 menu (admin/services/*) requested for the devices:
+    #   动态 DNS -> ACME 证书 -> WiFi 计划 -> HomeProxy -> UPnP IGD 和 PCP
     SERVICES_ORDER = (
         'admin/services/ddns',
         'admin/services/acme',
+        'admin/services/wifischedule',
         'admin/services/homeproxy',
         'admin/services/upnp',
     )
     svc_positions = [i for i, (k, _) in enumerate(ordered) if k.startswith('admin/services/')]
-    svc_present = [k for k in SERVICES_ORDER if any(i[0] == k for i in ordered)]
-    if len(svc_present) == len(svc_positions):
+    if svc_positions:
         by_path = dict(ordered)
-        for pos, k in zip(svc_positions, svc_present):
+        svc_fixed = [k for k in SERVICES_ORDER if k in by_path]
+        svc_extra = [k for i, (k, _) in enumerate(ordered)
+                     if i in svc_positions and k not in svc_fixed]
+        for pos, k in zip(svc_positions, svc_fixed + svc_extra):
             ordered[pos] = (k, by_path[k])
 
     plan = {

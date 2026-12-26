@@ -218,32 +218,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout build repo
+        uses: actions/checkout@v4
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: firmware-*
           merge-multiple: true
           path: firmware
+
+      - name: Generate release notes from build artifacts
+        run: python3 scripts/release_notes.py firmware /tmp/release-notes.txt
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="gemtek-$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
-          cat > /tmp/release-notes.txt <<'EOF'
-          ## Gemtek XR1710G / XG2010G 定制固件
-
-          - 源码：naoki66/ImmortalWrt-for-Gemtek-brightspeed（编译时现拉，仓库不含主仓源码）
-          - 默认主题：猫饭最新 Release（v1.3.3 及以上自动拉取），仅保留猫饭，移除 bootstrap / naoki66 / argon 等其它主题
-          - EasyTier：集成官方 v2.7.2 aarch64 二进制（easytier-core / easytier-cli / easytier-web）
-          - ACME 证书：luci-app-acme + acme-acmesh + acme-acmesh-dnsapi + 中文语言包
-          - HomeProxy（luci-app-homeproxy + sing-box）：仅 XR1710G 启用
-          - 已移除：终端(ttyd)、全能推送(pushbot/微信推送)、OpenClash/honk、系统>插件、IPTV转发、策略路由、watchcat、网络唤醒、定时唤醒、ZeroTier、指定网关、AC控制器代理(ac-agent)
-          - 状态/系统/服务/网络二级菜单按中文标题字数升序排列（详见各机型 menu-plan.json）
-          - 默认管理地址 192.168.1.1，root 密码为空
-          - 每个压缩包含 SHA256SUMS、最终 .config、菜单排序清单与 FIT 镜像校验结果
-
-          ⚠️ XR1710G 请使用原厂 U-Boot + chainloader 布局，切勿刷写 UBI 布局镜像；XG2010G 需配合 naoki66/uboot-an758x 引导。刷机前请阅读上游刷写说明并备份原厂分区。
-          EOF
+          cat /tmp/release-notes.txt
           gh release create "$tag" firmware/*.zip --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Gemtek 定制固件 $(TZ=Asia/Shanghai date +%F) #${GITHUB_RUN_NUMBER}" \

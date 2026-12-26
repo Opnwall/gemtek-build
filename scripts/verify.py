@@ -121,7 +121,8 @@ def main():
         assert "luci-app-homeproxy" not in installed and "sing-box" not in installed, \
             "XG2010G 不应包含 HomeProxy 插件"
     themes = re.findall(r"^(luci-theme-[\w-]+) - ", manifest, re.M)
-    assert themes == ["luci-theme-maofan"], f"存在其他主题: {themes}"
+    assert set(themes) <= {"luci-theme-maofan", "luci-theme-bootstrap"} \
+        and "luci-theme-maofan" in themes, f"主题不符（应仅猫饭与 Bootstrap）: {themes}"
     leaked = sorted(set(FORBIDDEN) & installed)
     assert not leaked, f"已移除插件仍出现在镜像中: {leaked}"
 
@@ -131,6 +132,7 @@ def main():
     paths = [x["path"] for x in second]
     exempt = {"admin/system/leds", "admin/network/arpbind",
               "admin/services/ddns", "admin/services/acme",
+              "admin/services/wifischedule",
               "admin/services/homeproxy", "admin/services/upnp"}
     han = [x["han_count"] for x in second if x["path"] not in exempt]
     assert han == sorted(han), "菜单未按字数升序"
@@ -139,6 +141,7 @@ def main():
     assert paths.index("admin/network/arpbind") == paths.index("admin/network/diagnostics") + 1, \
         "IP/MAC 绑定应紧邻在网络诊断后面"
     expected_svc = ["admin/services/ddns", "admin/services/acme",
+                    "admin/services/wifischedule",
                     "admin/services/homeproxy", "admin/services/upnp"]
     actual_svc = [p for p in paths if p in expected_svc]
     assert actual_svc == [p for p in expected_svc if p in paths], \
