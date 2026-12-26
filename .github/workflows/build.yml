@@ -104,10 +104,8 @@ jobs:
 
       - name: Restore ccache & dl cache
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_ccache }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          # 即使编译失败也保存已下载的 dl 与 ccache，避免每次从零重编
-          save-always: true
           path: |
             gemtek-src/dl
             gemtek-src/.ccache
@@ -202,6 +200,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Save ccache & dl cache
+        if: always() && (github.event_name != 'workflow_dispatch' || inputs.enable_ccache)
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            gemtek-src/dl
+            gemtek-src/.ccache
+          key: gemtek-${{ matrix.device }}-${{ hashFiles('configs/**', 'files/**', 'package/**', 'scripts/**') }}-${{ github.run_id }}
+
   publish:
     needs: build
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
@@ -227,7 +234,7 @@ jobs:
           - 默认主题：猫饭最新 Release（v1.3.3 及以上自动拉取），仅保留猫饭，移除 bootstrap / naoki66 / argon 等其它主题
           - EasyTier：集成官方 v2.7.2 aarch64 二进制（easytier-core / easytier-cli / easytier-web）
           - ACME 证书：luci-app-acme + acme-acmesh + acme-acmesh-dnsapi + 中文语言包
-          - 已移除：终端(ttyd)、全能推送(pushbot/微信推送)、OpenClash/honk、系统>插件、IPTV转发、策略路由、watchcat、网络唤醒、定时唤醒、ZeroTier、指定网关
+          - 已移除：终端(ttyd)、全能推送(pushbot/微信推送)、OpenClash/honk、系统>插件、IPTV转发、策略路由、watchcat、网络唤醒、定时唤醒、ZeroTier、指定网关、AC控制器代理(ac-agent)
           - 状态/系统/服务/网络二级菜单按中文标题字数升序排列（详见各机型 menu-plan.json）
           - 默认管理地址 192.168.1.1，root 密码为空
           - 每个压缩包含 SHA256SUMS、最终 .config、菜单排序清单与 FIT 镜像校验结果

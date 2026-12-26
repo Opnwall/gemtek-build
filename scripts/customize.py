@@ -59,6 +59,7 @@ FORBIDDEN_PKGS = (
     "luci-app-timewol", "luci-i18n-timewol-zh-cn",
     "luci-app-zerotier", "luci-i18n-zerotier-zh-cn", "zerotier",
     "luci-app-device-gateway",
+    "ac-agent", "luci-app-ac-agent", "luci-i18n-ac-agent-zh-cn",
 )
 
 

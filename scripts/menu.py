@@ -35,6 +35,7 @@ REMOVE_PKGS = frozenset((
     'luci-app-wol', 'etherwake', 'luci-app-timewol',
     'luci-app-zerotier', 'zerotier',
     'luci-app-device-gateway',
+    'ac-agent', 'luci-app-ac-agent',
 ))
 
 TOP_GROUPS = ('status', 'system', 'services', 'network')
