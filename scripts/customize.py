@@ -5,9 +5,9 @@
 用法: python3 scripts/customize.py <源码根目录> <xr1710g|xg2010g>
 
 处理内容：
-1. 移除 bootstrap 等所有非猫饭主题的构建依赖，默认主题指向 maofan
+1. 将其它包对 bootstrap 主题的依赖替换为 maofan，默认主题指向 maofan（Bootstrap 主题包仍保留可切换）
 2. 将 files/ 下的默认设置（192.168.1.1、空 root 密码、猫饭主题、中文语言）覆盖进源码树
-3. 移除「系统 > 插件」等菜单并按中文标题字数升序重排四大菜单
+3. 移除「系统 > 插件」等菜单，并按中文标题字数升序 + 指定相对位置/服务顺序重排四大菜单
 4. 写入设备 .config，执行 make defconfig 与上游 set-build-version.sh
 5. 校验主题、插件、EasyTier 版本与默认地址等关键配置
 """
@@ -28,6 +28,7 @@ DEVICES = {
 
 REQUIRED = (
     "CONFIG_PACKAGE_luci-theme-maofan=y",
+    "CONFIG_PACKAGE_luci-theme-bootstrap=y",
     "CONFIG_PACKAGE_luci-app-maofan=y",
     "CONFIG_PACKAGE_maofan-data=y",
     "CONFIG_PACKAGE_maofan-stun=y",
@@ -72,7 +73,10 @@ FORBIDDEN_PKGS = (
 
 
 def patch_theme_dependencies(src):
-    """去掉所有 feed Makefile 中指向其它主题的编译依赖。"""
+    """将 feed Makefile 中对 bootstrap 的依赖替换为猫饭，默认主题指向猫饭。
+
+    保留 luci-theme-bootstrap 包本身（configs 中显式启用，供用户在界面切换）。
+    """
     patched = []
     for mf in sorted((src / "feeds").rglob("Makefile")):
         try:
@@ -205,12 +209,26 @@ def main():
     shutil.copytree(repo / "files", src / "files", dirs_exist_ok=True)
     print("  已安装:", (repo / "files/etc/uci-defaults/99-zz-gemtek-custom").relative_to(repo))
 
-    print("===== [3] 菜单裁剪与字数升序排序 =====")
+    print("===== [3] 菜单裁剪与字数升序 + 指定顺序排序 =====")
     plan = menu.apply(src)
-    second = {x["path"] for x in plan["second_level"]}
-    assert not (set(plan["removed"]) & second), "待移除菜单仍存在"
-    assert [x["han_count"] for x in plan["second_level"]] == \
-           sorted(x["han_count"] for x in plan["second_level"]), "菜单未按字数升序"
+    second_level = plan["second_level"]
+    paths = [x["path"] for x in second_level]
+    assert not (set(plan["removed"]) & set(paths)), "待移除菜单仍存在"
+    exempt = {r["moving"] for r in plan["relative_overrides"]} | set(plan["services_order"])
+    for group in ("status", "system", "services", "network"):
+        han = [x["han_count"] for x in second_level
+               if x["path"].startswith(f"admin/{group}/") and x["path"] not in exempt]
+        assert han == sorted(han), f"{group} 菜单未按字数升序"
+    for r in plan["relative_overrides"]:
+        group = r["moving"].split("/")[1]
+        group_paths = [p for p in paths if p.startswith(f"admin/{group}/")]
+        if r["moving"] in group_paths and r["anchor"] in group_paths:
+            delta = 1 if r["after"] else -1
+            assert group_paths.index(r["moving"]) - group_paths.index(r["anchor"]) == delta, \
+                f"相对位置不符: {r['moving']} / {r['anchor']}"
+    svc_paths = [p for p in paths if p.startswith("admin/services/")]
+    expected_svc = [p for p in plan["services_order"] if p in svc_paths]
+    assert svc_paths[:len(expected_svc)] == expected_svc, "服务菜单顺序不符"
 
     print("===== [4] 写入 .config 并执行 defconfig =====")
     seed = (repo / "configs" / f"{device}.config").read_text(encoding="utf-8")
@@ -245,8 +263,11 @@ def main():
     for p in FORBIDDEN_PKGS:
         assert f"CONFIG_PACKAGE_{p}=y" not in lines, f"已移除插件仍被启用: {p}"
     themes = [l for l in lines if re.match(r"^CONFIG_PACKAGE_luci-theme-.*=y$", l)]
-    assert themes == ["CONFIG_PACKAGE_luci-theme-maofan=y"], f"存在多余主题: {themes}"
-    print("PASS: 设备 profile / 猫饭唯一主题 / EasyTier / 已移除插件 / 默认 192.168.1.1")
+    assert set(themes) <= {
+        "CONFIG_PACKAGE_luci-theme-maofan=y",
+        "CONFIG_PACKAGE_luci-theme-bootstrap=y",
+    } and "CONFIG_PACKAGE_luci-theme-maofan=y" in themes, f"主题不符: {themes}"
+    print("PASS: 设备 profile / 猫饭默认主题与 Bootstrap 保留 / EasyTier / 已移除插件 / 默认 192.168.1.1")
 
 
 if __name__ == "__main__":

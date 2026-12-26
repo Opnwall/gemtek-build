@@ -130,22 +130,22 @@ def main():
     plan = json.loads((src / "menu-plan.json").read_text())
     second = plan["second_level"]
     paths = [x["path"] for x in second]
-    exempt = {"admin/system/leds", "admin/network/arpbind",
-              "admin/services/ddns", "admin/services/acme",
-              "admin/services/wifischedule",
-              "admin/services/homeproxy", "admin/services/upnp"}
-    han = [x["han_count"] for x in second if x["path"] not in exempt]
-    assert han == sorted(han), "菜单未按字数升序"
-    assert paths.index("admin/system/leds") + 1 == paths.index("admin/system/flash"), \
-        "LED 配置应紧邻在备份与更新上方"
-    assert paths.index("admin/network/arpbind") == paths.index("admin/network/diagnostics") + 1, \
-        "IP/MAC 绑定应紧邻在网络诊断后面"
-    expected_svc = ["admin/services/ddns", "admin/services/acme",
-                    "admin/services/wifischedule",
-                    "admin/services/homeproxy", "admin/services/upnp"]
-    actual_svc = [p for p in paths if p in expected_svc]
-    assert actual_svc == [p for p in expected_svc if p in paths], \
-        f"服务菜单顺序不符: {actual_svc}"
+    exempt = {r["moving"] for r in plan.get("relative_overrides", [])} | \
+        set(plan.get("services_order", []))
+    for group in ("status", "system", "services", "network"):
+        han = [x["han_count"] for x in second
+               if x["path"].startswith(f"admin/{group}/") and x["path"] not in exempt]
+        assert han == sorted(han), f"{group} 菜单未按字数升序"
+    for r in plan.get("relative_overrides", []):
+        group = r["moving"].split("/")[1]
+        group_paths = [p for p in paths if p.startswith(f"admin/{group}/")]
+        if r["moving"] in group_paths and r["anchor"] in group_paths:
+            delta = 1 if r["after"] else -1
+            assert group_paths.index(r["moving"]) - group_paths.index(r["anchor"]) == delta, \
+                f"相对位置不符: {r['moving']} / {r['anchor']}"
+    svc_paths = [p for p in paths if p.startswith("admin/services/")]
+    expected_svc = [p for p in plan.get("services_order", []) if p in svc_paths]
+    assert svc_paths[:len(expected_svc)] == expected_svc, f"服务菜单顺序不符: {svc_paths[:5]}"
     merged = {}
     for p in sorted((r / "usr/share/luci/menu.d").glob("*.json")):
         merged.update(json.loads(re.sub(r",(\s*[}\]])", r"\1", p.read_text())))
@@ -155,7 +155,7 @@ def main():
         spec = merged.get(item["path"])
         if isinstance(spec, dict) and "order" in spec:
             assert spec["order"] == item["order"], (item["path"], spec["order"], item["order"])
-    print("PASS: 设备 DTB、空 root 密码、192.168.1.1、猫饭唯一主题、EasyTier 2.7.2、菜单字数升序及指定相对位置、已移除插件")
+    print("PASS: 设备 DTB、空 root 密码、192.168.1.1、猫饭默认主题与 Bootstrap 保留、EasyTier 2.7.2、菜单字数升序及指定相对位置、已移除插件")
 
 
 if __name__ == "__main__":
