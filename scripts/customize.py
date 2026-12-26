@@ -154,6 +154,25 @@ def patch_rust_crates_fetch(src):
         print(f"    - {p}")
 
 
+def patch_rust_offline_flag(src):
+    """移除上游 rust-package.mk 中固化的 cargo --offline 参数。
+
+    airoha-pon-daemons 没有 vendor tarball，也没有预置 crates.io 缓存；
+    RustBinPackage 宏在 Makefile 解析阶段就把 CARGO_PKG_ARGS 展开进
+    Build/Compile recipe，后续再设置 PKG_SKIP_DOWNLOAD 已无法去掉 --offline。
+    直接去掉 --offline，由 cargo 在线拉取 Cargo.lock 锁定的 crates，
+    同时保留 --locked 保证版本一致。
+    """
+    mk = src / "include/rust-package.mk"
+    if not mk.is_file():
+        return
+    text = mk.read_text(encoding="utf-8")
+    old = "CARGO_PKG_ARGS = $(if $(PKG_SKIP_DOWNLOAD),,--offline)"
+    if old in text:
+        mk.write_text(text.replace(old, "CARGO_PKG_ARGS ="), encoding="utf-8")
+        print("  已从 include/rust-package.mk 移除 cargo --offline 参数")
+
+
 def main():
     if len(sys.argv) != 3 or sys.argv[2] not in DEVICES:
         sys.exit("用法: python3 scripts/customize.py <源码根目录> <xr1710g|xg2010g>")
@@ -172,6 +191,7 @@ def main():
     print("===== [1b] 修复上游 Rust 包过期 include 路径 =====")
     patch_stale_rust_includes(src)
     patch_rust_crates_fetch(src)
+    patch_rust_offline_flag(src)
 
     print("===== [2] 覆盖 files/ 默认设置 =====")
     shutil.copytree(repo / "files", src / "files", dirs_exist_ok=True)
