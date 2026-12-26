@@ -14,7 +14,7 @@
 ## 定制内容
 
 - **默认主题**：每次编译自动拉取 [huladabang/luci-theme-maofan](https://github.com/huladabang/luci-theme-maofan) 最新 Release（`luci-app-maofan` / `luci-theme-maofan` / `maofan-data` / `maofan-stun`），LuCI 默认进入猫饭主题，其余主题不保留。
-- **集成插件**：EasyTier 2.7.2（官方 aarch64 二进制）、ACME 证书（含 DNS-01 与中文语言包）、DDNS、UPnP；HomeProxy（sing-box）仅 XR1710G 启用。
+- **集成插件**：EasyTier 2.7.2（官方 aarch64 二进制）、ACME 证书（含 DNS-01 与中文语言包）、DDNS、UPnP；HomeProxy。
 - **默认设置**：管理地址 `192.168.1.1`（preinit 与 uci-defaults 双保险），`root` 密码为空。
 
 ## 目录结构
